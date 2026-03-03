@@ -1,0 +1,85 @@
+REM Title: WiFi Guard
+REM Description: Blue-team WiFi security monitor — continuously scans for rogue APs, evil twins, deauth attacks, and unauthorized devices
+REM Category: Blue Team
+REM Author: bad-antics
+REM Version: 1.0
+REM Target: WiFi Pineapple Pager
+
+REM ═══════════════════════════════════════════════
+REM  WiFi Guard — Continuous Security Monitor
+REM  NullSec Pineapple Ops Center
+REM ═══════════════════════════════════════════════
+
+PROMPT WiFi Guard — Monitor Duration (seconds):
+NUMBER_PICKER 30 300 60
+
+REM Store duration selection
+COMMAND export DURATION=$PICKER_RESULT
+
+PROMPT Select monitoring interface:
+TEXT_PICKER wlan1mon wlan0mon wlan2mon
+
+COMMAND export IFACE=$PICKER_RESULT
+
+SPINNER_START Initializing WiFi Guard...
+COMMAND mkdir -p /mmc/nullsec/wifi-guard
+COMMAND export LOGFILE=/mmc/nullsec/wifi-guard/guard_$(date +%Y%m%d_%H%M%S).log
+COMMAND export ALERTLOG=/mmc/nullsec/wifi-guard/alerts_$(date +%Y%m%d_%H%M%S).log
+
+REM Capture baseline of known APs
+COMMAND echo "[$(date)] WiFi Guard initialized" > $LOGFILE
+COMMAND echo "[$(date)] Interface: $IFACE | Duration: ${DURATION}s" >> $LOGFILE
+SPINNER_STOP
+
+LOG [*] Capturing baseline AP snapshot...
+
+REM Initial scan for known networks (10 second baseline)
+COMMAND timeout 10 airodump-ng $IFACE -w /tmp/wg_baseline --output-format csv 2>/dev/null &
+DELAY 11000
+COMMAND killall airodump-ng 2>/dev/null
+COMMAND cat /tmp/wg_baseline-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | awk -F',' '{print $1","$14}' > /mmc/nullsec/wifi-guard/baseline.csv
+
+LOG [*] Baseline captured. Starting continuous monitoring...
+
+SPINNER_START Monitoring WiFi environment...
+
+REM Main monitoring loop
+COMMAND export END=$(($(date +%s) + $DURATION))
+COMMAND while [ $(date +%s) -lt $END ]; do \
+    timeout 8 airodump-ng $IFACE -w /tmp/wg_scan --output-format csv 2>/dev/null & \
+    sleep 9; \
+    killall airodump-ng 2>/dev/null; \
+    CURRENT_APS=$(cat /tmp/wg_scan-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | awk -F',' '{print $1","$14}'); \
+    NEW_APS=$(echo "$CURRENT_APS" | grep -v -F -f /mmc/nullsec/wifi-guard/baseline.csv 2>/dev/null); \
+    if [ -n "$NEW_APS" ]; then \
+        echo "[$(date)] ALERT: New AP(s) detected!" >> $ALERTLOG; \
+        echo "$NEW_APS" >> $ALERTLOG; \
+    fi; \
+    DEAUTH=$(cat /tmp/wg_scan-01.csv 2>/dev/null | grep -i "deauth" | wc -l); \
+    if [ "$DEAUTH" -gt "0" ]; then \
+        echo "[$(date)] ALERT: Deauth attack detected! ($DEAUTH frames)" >> $ALERTLOG; \
+    fi; \
+    rm -f /tmp/wg_scan* 2>/dev/null; \
+    sleep 2; \
+done
+
+SPINNER_STOP
+
+REM Count alerts
+COMMAND export ALERT_COUNT=$(wc -l < $ALERTLOG 2>/dev/null || echo 0)
+
+REM Generate summary
+COMMAND echo "" >> $LOGFILE
+COMMAND echo "═══ WiFi Guard Summary ═══" >> $LOGFILE
+COMMAND echo "Duration: ${DURATION}s" >> $LOGFILE
+COMMAND echo "Alerts: $ALERT_COUNT" >> $LOGFILE
+COMMAND echo "Baseline APs: $(wc -l < /mmc/nullsec/wifi-guard/baseline.csv)" >> $LOGFILE
+COMMAND cat $ALERTLOG >> $LOGFILE 2>/dev/null
+
+REM Cleanup
+COMMAND rm -f /tmp/wg_baseline* /tmp/wg_scan* 2>/dev/null
+
+LOG [✓] WiFi Guard complete — $ALERT_COUNT alert(s) logged
+LOG [*] Results saved to /mmc/nullsec/wifi-guard/
+
+CONFIRMATION_DIALOG WiFi Guard Complete!\n\nAlerts: $ALERT_COUNT\nLog: $LOGFILE

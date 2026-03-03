@@ -1,0 +1,174 @@
+REM Title: Audit Reporter
+REM Description: Generates a comprehensive WiFi security audit report from scan data — consolidates loot, scans, and findings into a single report file
+REM Category: Reporting
+REM Author: bad-antics
+REM Version: 1.0
+REM Target: WiFi Pineapple Pager
+
+REM ═══════════════════════════════════════════════
+REM  Audit Reporter — Security Assessment Report
+REM  NullSec Pineapple Ops Center
+REM ═══════════════════════════════════════════════
+
+PROMPT Audit Reporter — Scan Duration (seconds):
+NUMBER_PICKER 15 120 30
+
+COMMAND export SCAN_TIME=$PICKER_RESULT
+
+PROMPT Organization name for report:
+TEXT_PICKER Target_Org Client_Assessment Internal_Audit Lab_Test
+
+COMMAND export ORG_NAME=$PICKER_RESULT
+
+PROMPT Select scanning interface:
+TEXT_PICKER wlan1mon wlan0mon
+
+COMMAND export IFACE=$PICKER_RESULT
+
+SPINNER_START Running security assessment scan...
+COMMAND mkdir -p /mmc/nullsec/audit-reporter
+COMMAND export OUTDIR=/mmc/nullsec/audit-reporter
+COMMAND export TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+COMMAND export REPORT=$OUTDIR/audit_${ORG_NAME}_${TIMESTAMP}.txt
+COMMAND export CSVOUT=/tmp/audit_scan
+
+REM Run comprehensive scan
+COMMAND timeout $SCAN_TIME airodump-ng $IFACE -w $CSVOUT --output-format csv 2>/dev/null &
+COMMAND sleep $((SCAN_TIME + 2))
+COMMAND killall airodump-ng 2>/dev/null
+
+SPINNER_STOP
+
+SPINNER_START Generating audit report...
+
+REM Parse scan data
+COMMAND export TOTAL=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | wc -l)
+COMMAND export WPA3=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -i "WPA3" | wc -l)
+COMMAND export WPA2=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -i "WPA2" | grep -vi "WPA3" | wc -l)
+COMMAND export WEP=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -i "WEP" | wc -l)
+COMMAND export OPEN=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | grep -i "OPN" | wc -l)
+COMMAND export CLIENTS=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^Station" -A 9999 | grep -E "^([0-9A-Fa-f]{2}:){5}" | wc -l)
+
+REM Calculate risk score
+COMMAND export CRITICAL=$((WEP + OPEN))
+COMMAND if [ "$TOTAL" -gt "0" ]; then \
+    RISK_PCT=$(( (CRITICAL * 100) / TOTAL )); \
+else \
+    RISK_PCT=0; \
+fi
+
+REM Build report
+COMMAND cat > $REPORT << 'HEADER'
+╔══════════════════════════════════════════════════════════════╗
+║                                                              ║
+║          N U L L S E C   S E C U R I T Y                    ║
+║          WiFi Security Assessment Report                     ║
+║                                                              ║
+╚══════════════════════════════════════════════════════════════╝
+HEADER
+
+COMMAND echo "" >> $REPORT
+COMMAND echo "  Organization:    $ORG_NAME" >> $REPORT
+COMMAND echo "  Assessment Date: $(date '+%B %d, %Y %H:%M %Z')" >> $REPORT
+COMMAND echo "  Assessor:        NullSec Automated Scanner" >> $REPORT
+COMMAND echo "  Tool:            NullSec Pineapple Ops Center" >> $REPORT
+COMMAND echo "  Device:          WiFi Pineapple Pager" >> $REPORT
+COMMAND echo "  Duration:        ${SCAN_TIME} seconds" >> $REPORT
+COMMAND echo "" >> $REPORT
+
+REM Executive Summary
+COMMAND echo "══════════════════════════════════════════════" >> $REPORT
+COMMAND echo "  1. EXECUTIVE SUMMARY" >> $REPORT
+COMMAND echo "══════════════════════════════════════════════" >> $REPORT
+COMMAND echo "" >> $REPORT
+COMMAND echo "  A wireless security assessment was conducted to evaluate" >> $REPORT
+COMMAND echo "  the security posture of the WiFi environment." >> $REPORT
+COMMAND echo "" >> $REPORT
+COMMAND echo "  Total Networks Discovered:  $TOTAL" >> $REPORT
+COMMAND echo "  Connected Clients:          $CLIENTS" >> $REPORT
+COMMAND echo "  Critical Findings:          $CRITICAL" >> $REPORT
+COMMAND echo "  Risk Score:                 ${RISK_PCT}%" >> $REPORT
+COMMAND echo "" >> $REPORT
+
+REM Risk Assessment
+COMMAND echo "══════════════════════════════════════════════" >> $REPORT
+COMMAND echo "  2. RISK ASSESSMENT" >> $REPORT
+COMMAND echo "══════════════════════════════════════════════" >> $REPORT
+COMMAND echo "" >> $REPORT
+COMMAND if [ "$RISK_PCT" -lt "10" ]; then echo "  Overall Risk: ✅ LOW"; \
+elif [ "$RISK_PCT" -lt "30" ]; then echo "  Overall Risk: ⚠️  MEDIUM"; \
+elif [ "$RISK_PCT" -lt "60" ]; then echo "  Overall Risk: 🔶 HIGH"; \
+else echo "  Overall Risk: ⛔ CRITICAL"; fi >> $REPORT
+COMMAND echo "" >> $REPORT
+COMMAND echo "  Security Protocol Distribution:" >> $REPORT
+COMMAND echo "  ├── WPA3:  $WPA3 networks  (strongest)" >> $REPORT
+COMMAND echo "  ├── WPA2:  $WPA2 networks" >> $REPORT
+COMMAND echo "  ├── WEP:   $WEP networks   (broken)" >> $REPORT
+COMMAND echo "  └── Open:  $OPEN networks  (no encryption)" >> $REPORT
+COMMAND echo "" >> $REPORT
+
+REM Findings
+COMMAND echo "══════════════════════════════════════════════" >> $REPORT
+COMMAND echo "  3. DETAILED FINDINGS" >> $REPORT
+COMMAND echo "══════════════════════════════════════════════" >> $REPORT
+COMMAND echo "" >> $REPORT
+
+COMMAND if [ "$OPEN" -gt "0" ]; then \
+    echo "  [CRITICAL] Open Networks Detected" >> $REPORT; \
+    echo "  Severity: CRITICAL | Count: $OPEN" >> $REPORT; \
+    echo "  Description: Networks with no encryption allow" >> $REPORT; \
+    echo "  any attacker to intercept all traffic in cleartext." >> $REPORT; \
+    echo "  Recommendation: Enable WPA3-SAE encryption." >> $REPORT; \
+    echo "" >> $REPORT; \
+fi
+
+COMMAND if [ "$WEP" -gt "0" ]; then \
+    echo "  [HIGH] WEP Encryption In Use" >> $REPORT; \
+    echo "  Severity: HIGH | Count: $WEP" >> $REPORT; \
+    echo "  Description: WEP encryption can be cracked in" >> $REPORT; \
+    echo "  minutes using freely available tools." >> $REPORT; \
+    echo "  Recommendation: Upgrade to WPA3 or WPA2." >> $REPORT; \
+    echo "" >> $REPORT; \
+fi
+
+COMMAND if [ "$WPA3" -eq "0" ] && [ "$TOTAL" -gt "0" ]; then \
+    echo "  [MEDIUM] No WPA3 Adoption" >> $REPORT; \
+    echo "  Severity: MEDIUM" >> $REPORT; \
+    echo "  Description: WPA3 provides the strongest WiFi" >> $REPORT; \
+    echo "  security available. No adoption was detected." >> $REPORT; \
+    echo "  Recommendation: Begin WPA3 migration planning." >> $REPORT; \
+    echo "" >> $REPORT; \
+fi
+
+REM Network inventory
+COMMAND echo "══════════════════════════════════════════════" >> $REPORT
+COMMAND echo "  4. NETWORK INVENTORY" >> $REPORT
+COMMAND echo "══════════════════════════════════════════════" >> $REPORT
+COMMAND echo "" >> $REPORT
+COMMAND echo "  BSSID              CH  PWR    Security     ESSID" >> $REPORT
+COMMAND echo "  ────────────────── ─── ────── ──────────── ──────────────" >> $REPORT
+COMMAND cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | sort -t',' -k9 -n -r | awk -F',' '{printf "  %-18s %-3s %-6s %-12s %s\n", $1, $4, $9" dBm", $6, $14}' >> $REPORT
+
+REM Footer
+COMMAND echo "" >> $REPORT
+COMMAND echo "══════════════════════════════════════════════" >> $REPORT
+COMMAND echo "  DISCLAIMER" >> $REPORT
+COMMAND echo "══════════════════════════════════════════════" >> $REPORT
+COMMAND echo "  This assessment was conducted for authorized" >> $REPORT
+COMMAND echo "  security testing purposes only. All findings" >> $REPORT
+COMMAND echo "  should be addressed according to organizational" >> $REPORT
+COMMAND echo "  security policies and risk tolerance levels." >> $REPORT
+COMMAND echo "" >> $REPORT
+COMMAND echo "  Generated by NullSec Pineapple Ops Center" >> $REPORT
+COMMAND echo "  © 2024-2026 bad-antics • NullSec Security" >> $REPORT
+
+SPINNER_STOP
+
+REM Cleanup
+COMMAND rm -f ${CSVOUT}* 2>/dev/null
+
+LOG [✓] Audit report generated
+LOG [*] $TOTAL networks, $CRITICAL critical findings
+LOG [*] Report: $REPORT
+
+CONFIRMATION_DIALOG Audit Report Generated!\n\nOrganization: $ORG_NAME\nNetworks: $TOTAL\nCritical: $CRITICAL\nRisk: ${RISK_PCT}%\n\nReport: $REPORT

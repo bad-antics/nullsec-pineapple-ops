@@ -1,0 +1,93 @@
+REM Title: Compliance Auditor
+REM Description: Audits all visible WiFi networks against security best practices — checks for WPA3, WPS, hidden SSIDs, weak channels, and generates a compliance report
+REM Category: Blue Team
+REM Author: bad-antics
+REM Version: 1.0
+REM Target: WiFi Pineapple Pager
+
+REM ═══════════════════════════════════════════════
+REM  Compliance Auditor — WiFi Security Policy Check
+REM  NullSec Pineapple Ops Center
+REM ═══════════════════════════════════════════════
+
+PROMPT Compliance Auditor — Scan Duration (seconds):
+NUMBER_PICKER 15 120 30
+
+COMMAND export SCAN_TIME=$PICKER_RESULT
+
+PROMPT Select scanning interface:
+TEXT_PICKER wlan1mon wlan0mon
+
+COMMAND export IFACE=$PICKER_RESULT
+
+SPINNER_START Running compliance audit...
+COMMAND mkdir -p /mmc/nullsec/compliance-auditor
+COMMAND export REPORT=/mmc/nullsec/compliance-auditor/audit_$(date +%Y%m%d_%H%M%S).txt
+COMMAND export CSVOUT=/tmp/compliance_scan
+
+REM Run comprehensive scan
+COMMAND timeout $SCAN_TIME airodump-ng $IFACE -w $CSVOUT --output-format csv 2>/dev/null &
+DELAY 2000
+LOG [*] Scanning all channels for $SCAN_TIME seconds...
+
+REM Wait for scan to complete
+COMMAND sleep $((SCAN_TIME + 2))
+COMMAND killall airodump-ng 2>/dev/null
+
+SPINNER_STOP
+
+LOG [*] Analyzing scan results...
+
+SPINNER_START Generating compliance report...
+
+REM Parse and analyze
+COMMAND echo "╔═══════════════════════════════════════════════╗" > $REPORT
+COMMAND echo "║  NullSec WiFi Compliance Audit Report         ║" >> $REPORT
+COMMAND echo "║  Generated: $(date)    ║" >> $REPORT
+COMMAND echo "╚═══════════════════════════════════════════════╝" >> $REPORT
+COMMAND echo "" >> $REPORT
+
+REM Count by security type
+COMMAND export TOTAL=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | wc -l)
+COMMAND export WPA3=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -i "WPA3" | wc -l)
+COMMAND export WPA2=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -i "WPA2" | grep -vi "WPA3" | wc -l)
+COMMAND export WEP=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -i "WEP" | wc -l)
+COMMAND export OPEN=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | grep -E ",\s*OPN\s*," | wc -l)
+COMMAND export HIDDEN=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | awk -F',' '{if(length($14)<2) print}' | wc -l)
+
+REM Write summary
+COMMAND echo "── Network Summary ──────────────────────" >> $REPORT
+COMMAND echo "Total Networks:    $TOTAL" >> $REPORT
+COMMAND echo "WPA3 (Secure):     $WPA3" >> $REPORT
+COMMAND echo "WPA2:              $WPA2" >> $REPORT
+COMMAND echo "WEP (Vulnerable):  $WEP" >> $REPORT
+COMMAND echo "Open (No Auth):    $OPEN" >> $REPORT
+COMMAND echo "Hidden SSIDs:      $HIDDEN" >> $REPORT
+COMMAND echo "" >> $REPORT
+
+REM Compliance checks
+COMMAND echo "── Compliance Findings ──────────────────" >> $REPORT
+COMMAND if [ "$WEP" -gt "0" ]; then echo "⛔ FAIL: $WEP network(s) using WEP encryption (trivially broken)" >> $REPORT; fi
+COMMAND if [ "$OPEN" -gt "0" ]; then echo "⛔ FAIL: $OPEN open network(s) with no encryption" >> $REPORT; fi
+COMMAND if [ "$WPA3" -eq "0" ] && [ "$TOTAL" -gt "0" ]; then echo "⚠️  WARN: No WPA3 adoption detected" >> $REPORT; fi
+COMMAND if [ "$HIDDEN" -gt "0" ]; then echo "ℹ️  INFO: $HIDDEN hidden network(s) found" >> $REPORT; fi
+COMMAND if [ "$WEP" -eq "0" ] && [ "$OPEN" -eq "0" ]; then echo "✅ PASS: No critically insecure networks detected" >> $REPORT; fi
+COMMAND echo "" >> $REPORT
+
+REM List all networks
+COMMAND echo "── Network Inventory ───────────────────" >> $REPORT
+COMMAND cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | awk -F',' '{printf "%-18s CH:%-3s PWR:%-4s SEC:%-12s %s\n", $1, $4, $9, $6, $14}' >> $REPORT
+
+SPINNER_STOP
+
+REM Calculate pass/fail
+COMMAND export FAILS=$((WEP + OPEN))
+
+REM Cleanup
+COMMAND rm -f ${CSVOUT}* 2>/dev/null
+
+LOG [✓] Compliance audit complete
+LOG [*] $TOTAL networks scanned, $FAILS compliance failures
+LOG [*] Report: $REPORT
+
+CONFIRMATION_DIALOG Compliance Audit Complete!\n\nTotal Networks: $TOTAL\nCompliance Failures: $FAILS\n\nReport saved to:\n$REPORT

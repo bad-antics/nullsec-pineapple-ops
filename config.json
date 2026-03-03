@@ -1,0 +1,11 @@
+{
+  "devices": [],
+  "settings": {
+    "theme": "nullsec",
+    "default_ssh_port": 22,
+    "default_user": "root",
+    "default_pager_ip": "172.16.52.1",
+    "scan_duration": 30,
+    "scan_interface": "wlan1mon"
+  }
+}

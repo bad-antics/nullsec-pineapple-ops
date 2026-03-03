@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NullSec Pineapple Ops Center</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+    <!-- Boot splash -->
+    <div id="boot-overlay">
+        <canvas id="boot-matrix"></canvas>
+        <div class="boot-content">
+            <div class="boot-logo">
+                <span class="boot-icon">🍍</span>
+                <h1 class="glitch" data-text="NULLSEC OPS">NULLSEC OPS</h1>
+                <p class="boot-sub">PINEAPPLE COMMAND CENTER</p>
+            </div>
+            <div class="boot-terminal" id="boot-log"></div>
+            <div class="boot-progress">
+                <div class="boot-progress-bar" id="boot-bar"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Background effects -->
+    <canvas id="bg-particles"></canvas>
+    <div id="bg-grid"></div>
+    <div id="bg-scanlines"></div>
+
+    <!-- Top status bar -->
+    <header id="status-bar">
+        <div class="status-left">
+            <span class="logo">🍍 NullSec Ops</span>
+            <span class="status-divider">│</span>
+            <span id="device-count" class="status-badge">0 devices</span>
+            <span id="connection-status" class="status-indicator offline">● OFFLINE</span>
+        </div>
+        <div class="status-right">
+            <span id="op-count" class="status-badge">0 ops</span>
+            <span class="status-divider">│</span>
+            <span id="clock"></span>
+        </div>
+    </header>
+
+    <!-- Main layout -->
+    <div id="app">
+        <!-- Sidebar nav -->
+        <nav id="sidebar">
+            <button class="nav-btn active" data-screen="dashboard">
+                <span class="nav-icon">📊</span>
+                <span class="nav-label">Dashboard</span>
+            </button>
+            <button class="nav-btn" data-screen="devices">
+                <span class="nav-icon">📡</span>
+                <span class="nav-label">Devices</span>
+            </button>
+            <button class="nav-btn" data-screen="payloads">
+                <span class="nav-icon">⚔️</span>
+                <span class="nav-label">Arsenal</span>
+            </button>
+            <button class="nav-btn" data-screen="recon">
+                <span class="nav-icon">🔍</span>
+                <span class="nav-label">Recon</span>
+            </button>
+            <button class="nav-btn" data-screen="loot">
+                <span class="nav-icon">💰</span>
+                <span class="nav-label">Loot</span>
+            </button>
+            <button class="nav-btn" data-screen="reports">
+                <span class="nav-icon">📄</span>
+                <span class="nav-label">Reports</span>
+            </button>
+            <button class="nav-btn" data-screen="terminal">
+                <span class="nav-icon">💻</span>
+                <span class="nav-label">Terminal</span>
+            </button>
+            <div class="nav-spacer"></div>
+            <button class="nav-btn" data-screen="settings">
+                <span class="nav-icon">⚙️</span>
+                <span class="nav-label">Settings</span>
+            </button>
+        </nav>
+
+        <!-- Content area -->
+        <main id="content">
+
+            <!-- ═══ Dashboard ═══ -->
+            <section id="screen-dashboard" class="screen active">
+                <div class="screen-header">
+                    <h2>📊 Operations Dashboard</h2>
+                    <span class="screen-subtitle">Real-time overview of all pineapple operations</span>
+                </div>
+
+                <div class="dash-stats">
+                    <div class="dash-stat">
+                        <div class="dash-stat-value" id="stat-devices">0</div>
+                        <div class="dash-stat-label">Devices</div>
+                        <div class="dash-stat-icon">📡</div>
+                    </div>
+                    <div class="dash-stat">
+                        <div class="dash-stat-value" id="stat-payloads">0</div>
+                        <div class="dash-stat-label">Payloads</div>
+                        <div class="dash-stat-icon">⚔️</div>
+                    </div>
+                    <div class="dash-stat">
+                        <div class="dash-stat-value" id="stat-aps">0</div>
+                        <div class="dash-stat-label">APs Found</div>
+                        <div class="dash-stat-icon">📶</div>
+                    </div>
+                    <div class="dash-stat">
+                        <div class="dash-stat-value" id="stat-loot">0</div>
+                        <div class="dash-stat-label">Loot Files</div>
+                        <div class="dash-stat-icon">💰</div>
+                    </div>
+                </div>
+
+                <div class="dash-grid">
+                    <!-- Device cards -->
+                    <div class="dash-panel">
+                        <h3>🍍 Connected Devices</h3>
+                        <div id="dash-devices" class="dash-device-list">
+                            <div class="empty-state">No devices connected. Add one in the Devices panel.</div>
+                        </div>
+                    </div>
+
+                    <!-- Radar visualization -->
+                    <div class="dash-panel radar-panel">
+                        <h3>📡 WiFi Radar</h3>
+                        <canvas id="radar-canvas" width="300" height="300"></canvas>
+                    </div>
+
+                    <!-- Activity log -->
+                    <div class="dash-panel log-panel">
+                        <h3>📋 Operation Log</h3>
+                        <div id="dash-log" class="log-feed"></div>
+                    </div>
+
+                    <!-- Quick actions -->
+                    <div class="dash-panel">
+                        <h3>⚡ Quick Actions</h3>
+                        <div class="quick-actions">
+                            <button class="action-btn" onclick="switchScreen('devices')">➕ Add Device</button>
+                            <button class="action-btn" onclick="runDemoScan()">🔍 Demo Scan</button>
+                            <button class="action-btn" onclick="switchScreen('payloads')">⚔️ Deploy Payload</button>
+                            <button class="action-btn" onclick="generateReport('demo')">📄 Gen Report</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ═══ Devices ═══ -->
+            <section id="screen-devices" class="screen">
+                <div class="screen-header">
+                    <h2>📡 Device Manager</h2>
+                    <span class="screen-subtitle">Connect and manage WiFi Pineapple devices</span>
+                </div>
+
+                <div class="device-form card">
+                    <h3>Add New Device</h3>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Device Name</label>
+                            <input type="text" id="dev-name" placeholder="Pineapple Pager" value="Pineapple Pager">
+                        </div>
+                        <div class="form-group">
+                            <label>Type</label>
+                            <select id="dev-type">
+                                <option value="pager">🍍 Pager</option>
+                                <option value="mark7">🍍 Mark VII</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Host / IP</label>
+                            <input type="text" id="dev-host" placeholder="172.16.52.1" value="172.16.52.1">
+                        </div>
+                        <div class="form-group">
+                            <label>SSH Port</label>
+                            <input type="number" id="dev-port" placeholder="22" value="22">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Username</label>
+                            <input type="text" id="dev-user" placeholder="root" value="root">
+                        </div>
+                        <div class="form-group">
+                            <label>SSH Key Path (optional)</label>
+                            <input type="text" id="dev-key" placeholder="/home/antics/.ssh/id_rsa">
+                        </div>
+                    </div>
+                    <button class="btn btn-primary" onclick="addDevice()">➕ Add Device</button>
+                </div>
+
+                <div id="device-list" class="device-cards"></div>
+            </section>
+
+            <!-- ═══ Payloads ═══ -->
+            <section id="screen-payloads" class="screen">
+                <div class="screen-header">
+                    <h2>⚔️ Payload Arsenal</h2>
+                    <span class="screen-subtitle">Browse, inspect, and deploy payloads to connected devices</span>
+                </div>
+
+                <div class="payload-layout">
+                    <div class="payload-sidebar">
+                        <div class="payload-platform-tabs">
+                            <button class="platform-tab active" data-platform="pager">🍍 Pager</button>
+                            <button class="platform-tab" data-platform="mark7">🍍 Mark VII</button>
+                        </div>
+                        <div id="payload-tree" class="payload-tree"></div>
+                    </div>
+                    <div class="payload-detail" id="payload-detail">
+                        <div class="empty-state">Select a payload from the arsenal to view details</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ═══ Recon ═══ -->
+            <section id="screen-recon" class="screen">
+                <div class="screen-header">
+                    <h2>🔍 WiFi Reconnaissance</h2>
+                    <span class="screen-subtitle">Live scanning and network discovery</span>
+                </div>
+
+                <div class="recon-controls card">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Device</label>
+                            <select id="scan-device"></select>
+                        </div>
+                        <div class="form-group">
+                            <label>Interface</label>
+                            <input type="text" id="scan-iface" value="wlan1mon">
+                        </div>
+                        <div class="form-group">
+                            <label>Duration (sec)</label>
+                            <input type="number" id="scan-duration" value="30">
+                        </div>
+                        <div class="form-group" style="align-self: flex-end;">
+                            <button class="btn btn-primary" id="btn-scan" onclick="startScan()">▶ Start Scan</button>
+                            <button class="btn btn-danger" id="btn-stop-scan" onclick="stopScan()" style="display:none;">⏹ Stop</button>
+                            <button class="btn btn-secondary" onclick="runDemoScan()">🎯 Demo</button>
+                        </div>
+                    </div>
+                    <div class="scan-progress" id="scan-progress" style="display:none;">
+                        <div class="scan-bar"><div class="scan-bar-fill" id="scan-bar-fill"></div></div>
+                        <span id="scan-status">Scanning...</span>
+                    </div>
+                </div>
+
+                <div class="recon-grid">
+                    <!-- Signal visualization -->
+                    <div class="card recon-chart-panel">
+                        <h3>📊 Signal Strength</h3>
+                        <canvas id="signal-chart" width="600" height="250"></canvas>
+                    </div>
+
+                    <!-- Security breakdown -->
+                    <div class="card recon-sec-panel">
+                        <h3>🔐 Security Breakdown</h3>
+                        <div id="sec-breakdown" class="sec-bars"></div>
+                    </div>
+
+                    <!-- AP table -->
+                    <div class="card recon-table-panel">
+                        <h3>📋 Access Points <span id="ap-count" class="count-badge">0</span></h3>
+                        <div class="table-scroll">
+                            <table id="ap-table">
+                                <thead>
+                                    <tr>
+                                        <th>ESSID</th>
+                                        <th>BSSID</th>
+                                        <th>CH</th>
+                                        <th>Signal</th>
+                                        <th>Security</th>
+                                        <th>Cipher</th>
+                                        <th>Beacons</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ap-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ═══ Loot ═══ -->
+            <section id="screen-loot" class="screen">
+                <div class="screen-header">
+                    <h2>💰 Loot Vault</h2>
+                    <span class="screen-subtitle">Browse captured data, handshakes, and credentials</span>
+                </div>
+
+                <div class="loot-controls card">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Pull Loot From</label>
+                            <select id="loot-device"></select>
+                        </div>
+                        <div class="form-group" style="align-self: flex-end;">
+                            <button class="btn btn-primary" onclick="pullLoot()">⬇️ Pull Loot</button>
+                            <button class="btn btn-secondary" onclick="refreshLoot()">🔄 Refresh</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="loot-layout">
+                    <div class="loot-files card" id="loot-file-list">
+                        <div class="empty-state">No loot files yet. Pull data from a connected device.</div>
+                    </div>
+                    <div class="loot-viewer card" id="loot-viewer">
+                        <div class="empty-state">Select a file to view its contents</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ═══ Reports ═══ -->
+            <section id="screen-reports" class="screen">
+                <div class="screen-header">
+                    <h2>📄 Audit Reports</h2>
+                    <span class="screen-subtitle">Generate professional WiFi security audit reports</span>
+                </div>
+
+                <div class="report-controls card">
+                    <div class="form-row">
+                        <div class="form-group" style="flex: 2;">
+                            <label>Report Title</label>
+                            <input type="text" id="report-title" value="WiFi Security Audit Report" placeholder="Report title">
+                        </div>
+                        <div class="form-group">
+                            <label>Scan Data From</label>
+                            <select id="report-device">
+                                <option value="demo">Demo Data</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="align-self: flex-end;">
+                            <button class="btn btn-primary" onclick="generateReport()">📄 Generate Report</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="report-list" class="report-list"></div>
+            </section>
+
+            <!-- ═══ Terminal ═══ -->
+            <section id="screen-terminal" class="screen">
+                <div class="screen-header">
+                    <h2>💻 Remote Terminal</h2>
+                    <span class="screen-subtitle">SSH command execution on connected devices</span>
+                </div>
+
+                <div class="term-controls">
+                    <select id="term-device" class="term-device-select"></select>
+                </div>
+
+                <div class="terminal-container">
+                    <div id="term-output" class="term-output">
+                        <div class="term-line system">NullSec Pineapple Ops Center — Remote Terminal</div>
+                        <div class="term-line system">Connect a device and type commands below.</div>
+                        <div class="term-line system">────────────────────────────────────────</div>
+                    </div>
+                    <div class="term-input-line">
+                        <span class="term-prompt">root@pineapple:~#</span>
+                        <input type="text" id="term-input" class="term-input" placeholder="Enter command..." autofocus>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ═══ Settings ═══ -->
+            <section id="screen-settings" class="screen">
+                <div class="screen-header">
+                    <h2>⚙️ Settings</h2>
+                    <span class="screen-subtitle">Ops Center configuration</span>
+                </div>
+
+                <div class="settings-grid">
+                    <div class="card settings-card">
+                        <h3>🎨 Theme</h3>
+                        <div class="theme-options">
+                            <button class="theme-btn active" data-theme="nullsec" onclick="setTheme('nullsec')">
+                                <span class="theme-preview" style="background: linear-gradient(135deg, #0d1117, #58a6ff);"></span>
+                                NullSec
+                            </button>
+                            <button class="theme-btn" data-theme="crimson" onclick="setTheme('crimson')">
+                                <span class="theme-preview" style="background: linear-gradient(135deg, #1a0a0a, #f85149);"></span>
+                                Crimson
+                            </button>
+                            <button class="theme-btn" data-theme="matrix" onclick="setTheme('matrix')">
+                                <span class="theme-preview" style="background: linear-gradient(135deg, #0a1a0a, #3fb950);"></span>
+                                Matrix
+                            </button>
+                            <button class="theme-btn" data-theme="phantom" onclick="setTheme('phantom')">
+                                <span class="theme-preview" style="background: linear-gradient(135deg, #0d0a17, #a371f7);"></span>
+                                Phantom
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="card settings-card">
+                        <h3>ℹ️ About</h3>
+                        <div class="about-info">
+                            <p><strong>NullSec Pineapple Ops Center</strong></p>
+                            <p>v1.0.0 — Command & Control Dashboard</p>
+                            <p style="margin-top: 12px; color: var(--text2);">
+                                Manages WiFi Pineapple Pager and Mark VII devices for authorized security assessments.
+                                Deploy payloads, run recon scans, collect loot, and generate professional audit reports.
+                            </p>
+                            <p style="margin-top: 12px;">
+                                <a href="https://github.com/bad-antics/nullsec-pineapple-suite" target="_blank" style="color: var(--accent);">GitHub</a> •
+                                <a href="https://bad-antics.github.io" target="_blank" style="color: var(--accent);">Website</a> •
+                                <a href="https://ko-fi.com/badantics" target="_blank" style="color: var(--accent);">☕ Ko-fi</a>
+                            </p>
+                            <p style="margin-top: 16px; font-size: 0.8rem; color: var(--text3);">
+                                For authorized security testing only.<br>
+                                © 2024-2026 bad-antics • NullSec Security
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <script src="https://cdn.socket.io/4.7.4/socket.io.min.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

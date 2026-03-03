@@ -1,0 +1,118 @@
+REM Title: Rogue AP Detector
+REM Description: Scans for rogue access points, evil twins, and unauthorized SSIDs by comparing against a known-good AP list
+REM Category: Blue Team
+REM Author: bad-antics
+REM Version: 1.0
+REM Target: WiFi Pineapple Pager
+
+REM ═══════════════════════════════════════════════
+REM  Rogue AP Detector — Evil Twin & Rogue Hunter
+REM  NullSec Pineapple Ops Center
+REM ═══════════════════════════════════════════════
+
+PROMPT Rogue Detector — Scan Duration (seconds):
+NUMBER_PICKER 15 180 45
+
+COMMAND export SCAN_TIME=$PICKER_RESULT
+
+PROMPT Select interface:
+TEXT_PICKER wlan1mon wlan0mon
+
+COMMAND export IFACE=$PICKER_RESULT
+
+SPINNER_START Initializing Rogue AP Detector...
+
+COMMAND mkdir -p /mmc/nullsec/rogue-detector
+COMMAND export OUTDIR=/mmc/nullsec/rogue-detector
+COMMAND export TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+COMMAND export RESULTS=$OUTDIR/rogue_${TIMESTAMP}.txt
+COMMAND export KNOWN_FILE=$OUTDIR/known_aps.csv
+
+REM Check for known AP list
+COMMAND if [ ! -f $KNOWN_FILE ]; then \
+    echo "# Known APs — add your authorized BSSIDs here" > $KNOWN_FILE; \
+    echo "# Format: BSSID,ESSID" >> $KNOWN_FILE; \
+    echo "# Example: AA:BB:CC:DD:EE:FF,CorpWiFi" >> $KNOWN_FILE; \
+fi
+
+SPINNER_STOP
+
+LOG [*] Starting rogue AP detection scan...
+LOG [*] Duration: $SCAN_TIME seconds
+
+SPINNER_START Scanning for rogue access points...
+
+REM Perform scan
+COMMAND export CSVOUT=/tmp/rogue_scan
+COMMAND timeout $SCAN_TIME airodump-ng $IFACE -w $CSVOUT --output-format csv 2>/dev/null &
+COMMAND sleep $((SCAN_TIME + 2))
+COMMAND killall airodump-ng 2>/dev/null
+
+SPINNER_STOP
+
+SPINNER_START Analyzing results for rogue APs...
+
+REM Parse all detected APs
+COMMAND echo "╔═══════════════════════════════════════════════╗" > $RESULTS
+COMMAND echo "║  NullSec Rogue AP Detection Report            ║" >> $RESULTS
+COMMAND echo "║  Scan: $(date)         ║" >> $RESULTS
+COMMAND echo "╚═══════════════════════════════════════════════╝" >> $RESULTS
+COMMAND echo "" >> $RESULTS
+
+REM Extract all BSSIDs
+COMMAND cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | awk -F',' '{print $1","$14}' > /tmp/rogue_detected.csv
+
+REM Check for evil twins (same ESSID, different BSSID)
+COMMAND echo "── Evil Twin Check ─────────────────────" >> $RESULTS
+COMMAND cat /tmp/rogue_detected.csv | awk -F',' '{print $2}' | sort | uniq -d > /tmp/rogue_dupes.txt
+COMMAND export TWIN_COUNT=$(cat /tmp/rogue_dupes.txt | grep -v "^$" | wc -l)
+COMMAND if [ "$TWIN_COUNT" -gt "0" ]; then \
+    echo "⛔ ALERT: $TWIN_COUNT ESSID(s) with multiple BSSIDs (possible evil twin):" >> $RESULTS; \
+    while read ESSID; do \
+        echo "  ESSID: $ESSID" >> $RESULTS; \
+        grep ",$ESSID" /tmp/rogue_detected.csv | awk -F',' '{print "    BSSID: "$1}' >> $RESULTS; \
+    done < /tmp/rogue_dupes.txt; \
+else \
+    echo "✅ No evil twin patterns detected" >> $RESULTS; \
+fi
+COMMAND echo "" >> $RESULTS
+
+REM Check against known list
+COMMAND echo "── Unauthorized AP Check ────────────────" >> $RESULTS
+COMMAND export KNOWN_COUNT=$(cat $KNOWN_FILE | grep -v "^#" | grep -v "^$" | wc -l)
+COMMAND if [ "$KNOWN_COUNT" -gt "0" ]; then \
+    UNKNOWN=$(cat /tmp/rogue_detected.csv | grep -v -F -f <(cat $KNOWN_FILE | grep -v "^#" | awk -F',' '{print $1}') | wc -l); \
+    echo "Known APs in whitelist: $KNOWN_COUNT" >> $RESULTS; \
+    echo "Unknown/Unauthorized APs: $UNKNOWN" >> $RESULTS; \
+else \
+    echo "ℹ️  No known AP whitelist configured" >> $RESULTS; \
+    echo "   Add authorized BSSIDs to: $KNOWN_FILE" >> $RESULTS; \
+fi
+COMMAND echo "" >> $RESULTS
+
+REM Check for suspicious open networks
+COMMAND echo "── Suspicious Open Networks ─────────────" >> $RESULTS
+COMMAND export OPEN_COUNT=$(cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | grep -i "OPN" | wc -l)
+COMMAND if [ "$OPEN_COUNT" -gt "0" ]; then \
+    echo "⚠️  $OPEN_COUNT open network(s) detected (potential honeypots):" >> $RESULTS; \
+    cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | grep -i "OPN" | awk -F',' '{printf "  %s  ESSID: %s  PWR: %s\n", $1, $14, $9}' >> $RESULTS; \
+else \
+    echo "✅ No open networks detected" >> $RESULTS; \
+fi
+COMMAND echo "" >> $RESULTS
+
+REM Full AP inventory
+COMMAND echo "── All Detected APs ────────────────────" >> $RESULTS
+COMMAND export TOTAL=$(cat /tmp/rogue_detected.csv | wc -l)
+COMMAND cat ${CSVOUT}-01.csv 2>/dev/null | grep -E "^([0-9A-Fa-f]{2}:){5}" | awk -F',' '{printf "%-18s CH:%-3s PWR:%-5s SEC:%-10s %s\n", $1, $4, $9, $6, $14}' >> $RESULTS
+
+SPINNER_STOP
+
+REM Cleanup
+COMMAND rm -f ${CSVOUT}* /tmp/rogue_detected.csv /tmp/rogue_dupes.txt 2>/dev/null
+
+LOG [✓] Rogue AP scan complete
+LOG [*] $TOTAL APs scanned, $TWIN_COUNT evil twin pattern(s)
+LOG [*] Report: $RESULTS
+
+CONFIRMATION_DIALOG Rogue AP Detection Complete!\n\nAPs Scanned: $TOTAL\nEvil Twin Alerts: $TWIN_COUNT\nOpen Networks: $OPEN_COUNT\n\nReport: $RESULTS
